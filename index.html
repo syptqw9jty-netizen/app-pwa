@@ -35,7 +35,8 @@
 
   /* Stream */
   #buehne{position:fixed;inset:0;display:none;background:#000}
-  #buehne iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:block}
+  #buehne{overflow:hidden}
+  #buehne iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:block;transform-origin:50% 50%;transition:transform .25s}
 
   /* Laden */
   #laden{position:fixed;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;
@@ -83,6 +84,7 @@
 <button id="knopf" aria-label="Menü">≡</button>
 <div id="menue">
   <button data-a="neu">Stream neu laden</button>
+  <button data-a="zoom" id="zoomknopf">Bildgröße: Füllen</button>
   <button data-a="voll">Vollbild</button>
   <button data-a="ende">Zurück zum Start</button>
 </div>
@@ -96,12 +98,33 @@
 <script>
 /* ===== Einstellung: hier nur den Stream-Link austauschen ===== */
 const STREAM_URL = "https://streams.vagon.io/streams/d3739822-583b-4f6e-b3a8-c725ad484e05";
+// Vagon zeigt das Bild in 16:9 und lässt rundum Rand (gemessen am iPhone: Bild ≈ 83 % der Höhe).
+const STREAM_FORMAT = 16 / 9;
+const STREAM_ANTEIL = 0.833;
 /* ============================================================= */
 
 const $ = s => document.querySelector(s);
 const start = $("#start"), buehne = $("#buehne"), laden = $("#laden"),
       knopf = $("#knopf"), menue = $("#menue"), quer = $("#quer");
 let wakeLock = null, querIgnoriert = false, laeuft = false;
+const ZOOMS = ["fuellen", "hoehe", "ganz"];
+const ZOOMNAMEN = { fuellen: "Füllen", hoehe: "Höhe füllen", ganz: "Ganzes Bild" };
+let zoom = "fuellen";
+try { zoom = localStorage.getItem("besucher-zoom") || "fuellen"; } catch (e) {}
+
+function zoomAnwenden() {
+  const f = document.getElementById("vagonFrame");
+  $("#zoomknopf").textContent = "Bildgröße: " + ZOOMNAMEN[zoom];
+  if (!f) return;
+  const W = innerWidth, H = innerHeight;
+  // Größe des Spielbilds ohne Zoom
+  let bh = H * STREAM_ANTEIL, bb = bh * STREAM_FORMAT;
+  if (bb > W * STREAM_ANTEIL) { bb = W * STREAM_ANTEIL; bh = bb / STREAM_FORMAT; }
+  let k = 1;
+  if (zoom === "fuellen") k = Math.max(W / bb, H / bh);
+  if (zoom === "hoehe") k = Math.min(H / bh, W / bb * (W > H ? 99 : 1));
+  f.style.transform = "scale(" + k.toFixed(4) + ")";
+}
 
 const istStandalone = matchMedia("(display-mode: standalone), (display-mode: fullscreen)").matches || navigator.standalone;
 const istIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -121,6 +144,7 @@ function iframeBauen() {
   f.src = STREAM_URL;
   f.addEventListener("load", () => setTimeout(() => laden.classList.add("weg"), 800));
   buehne.appendChild(f);
+  zoomAnwenden();
   laden.classList.remove("weg");
   laden.style.display = "flex";
   // Sicherheitsnetz, falls load-Event ausbleibt
@@ -166,6 +190,11 @@ menue.addEventListener("click", e => {
   menue.style.display = "none"; knopf.classList.remove("offen");
   if (a === "neu") iframeBauen();
   if (a === "voll") vollbild();
+  if (a === "zoom") {
+    zoom = ZOOMS[(ZOOMS.indexOf(zoom) + 1) % ZOOMS.length];
+    try { localStorage.setItem("besucher-zoom", zoom); } catch (e) {}
+    zoomAnwenden();
+  }
   if (a === "ende") {
     buehne.innerHTML = ""; buehne.style.display = "none"; laden.style.display = "none";
     knopf.style.display = "none"; start.style.display = "flex"; laeuft = false; querPruefen();
@@ -175,7 +204,7 @@ menue.addEventListener("click", e => {
 });
 
 $("#querweg").addEventListener("click", () => { querIgnoriert = true; querPruefen(); });
-addEventListener("resize", querPruefen);
+addEventListener("resize", () => { querPruefen(); zoomAnwenden(); });
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && laeuft) wachHalten(); });
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});

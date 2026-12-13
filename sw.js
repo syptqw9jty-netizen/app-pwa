@@ -1,5 +1,5 @@
 // Speichert nur die Hülle der App. Der Stream selbst wird nie zwischengespeichert.
-const CACHE = "besucher-stream-v1";
+const CACHE = "besucher-stream-v2";
 const SHELL = ["./", "index.html", "manifest.webmanifest", "icon-192.png", "icon-512.png", "apple-touch-icon.png"];
 
 self.addEventListener("install", e => {
